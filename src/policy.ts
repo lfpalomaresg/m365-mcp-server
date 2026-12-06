@@ -46,7 +46,15 @@ export const FULL_SCOPES = [
   "offline_access",
 ];
 
+/**
+ * Solo leer correo (06/12, relevo de Alma en el VPS): para un lector desatendido cuya sesión
+ * guardada no debe poder enviar, escribir ni tocar ficheros aunque la roben.
+ * `M365_MAIL_READ_SCOPES=1`; gana a `M365_MINIMAL_SCOPES` (se queda la más estrecha).
+ */
+export const MAIL_READ_SCOPES = ["User.Read", "Mail.Read", "offline_access"];
+
 export function resolveScopes(env: NodeJS.ProcessEnv = process.env): string[] {
+  if (env.M365_MAIL_READ_SCOPES === "1") return [...MAIL_READ_SCOPES];
   return env.M365_MINIMAL_SCOPES === "1" ? [...MINIMAL_SCOPES] : [...FULL_SCOPES];
 }
 

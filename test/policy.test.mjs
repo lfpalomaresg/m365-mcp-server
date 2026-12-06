@@ -8,6 +8,7 @@ import {
   isWriteCall,
   openCommand,
   resolveScopes,
+  MAIL_READ_SCOPES,
 } from "../dist/policy.js";
 
 test("sin flag se piden los scopes historicos (no se rompe una sesion ya concedida)", () => {
@@ -22,6 +23,16 @@ test("M365_MINIMAL_SCOPES=1 pide solo los scopes que el servidor usa", () => {
   }
   for (const scope of ["Mail.ReadWrite", "Sites.ReadWrite.All", "Chat.ReadWrite"]) {
     assert.ok(!MINIMAL_SCOPES.includes(scope), `${scope} no se usa y no debe pedirse`);
+  }
+});
+
+test("M365_MAIL_READ_SCOPES=1 pide SOLO leer correo (lector desatendido, p. ej. el relevo del VPS)", () => {
+  assert.deepEqual(MAIL_READ_SCOPES, ["User.Read", "Mail.Read", "offline_access"]);
+  assert.deepEqual(resolveScopes({ M365_MAIL_READ_SCOPES: "1" }), MAIL_READ_SCOPES);
+  // gana a MINIMAL: si alguien deja las dos, se queda con la más estrecha
+  assert.deepEqual(resolveScopes({ M365_MAIL_READ_SCOPES: "1", M365_MINIMAL_SCOPES: "1" }), MAIL_READ_SCOPES);
+  for (const s of resolveScopes({ M365_MAIL_READ_SCOPES: "1" })) {
+    assert.ok(!/Write|Send|All/.test(s), `scope con escritura: ${s}`);
   }
 });
 
