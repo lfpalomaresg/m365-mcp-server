@@ -3,6 +3,7 @@
 # Runs 100% natively with ZERO external dependencies (stdlib only)
 
 import os
+import stat
 import sys
 import re
 import json
@@ -37,28 +38,75 @@ def _redact(text):
 LOG_MAX_BYTES = 5 * 1024 * 1024
 
 
-def _rotar_log(si_supera=LOG_MAX_BYTES):
-    """Rota bot.log si pasa del límite: bot.log -> bot.log.1 (una sola copia).
+def _rotar_log(si_supera=None, entrante=0):
+    """Rota bot.log (bot.log -> bot.log.1, una sola copia) si con `entrante` bytes más pasa del límite.
 
     Sin esto el log crecía sin freno (2,7 GB el 21/10/2026 en una instalación).
     Se rota por tamaño, no por fecha: el bot no siempre está arrancado.
     """
+    limite = LOG_MAX_BYTES if si_supera is None else si_supera
     try:
-        if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > si_supera:
+        if os.path.isfile(LOG_FILE) and os.path.getsize(LOG_FILE) + entrante > limite:
             os.replace(LOG_FILE, LOG_FILE + ".1")
     except OSError:
         pass
 
 
+_AVISO_TOPE = "bot.log no se puede escribir y stdout llegó al tope del respaldo: se descartan líneas"
+_tope_avisado = False
+
+
+def _bytes(linea):
+    return len(linea.encode("utf-8", "replace")) + 1  # + salto de línea
+
+
+def _a_stdout(line, escrito):
+    """Repite la línea en stdout. Consola o tubería: siempre. Fichero normal (LaunchAgent con
+    StandardOutPath, sin rotación): solo si bot.log ha fallado y sin pasar nunca de LOG_MAX_BYTES."""
+    global _tope_avisado
+    try:
+        sys.stdout.flush()  # que fstat vea lo que print() tuviera pendiente
+        info = os.fstat(sys.stdout.fileno())
+        es_fichero = stat.S_ISREG(info.st_mode)
+    except (AttributeError, OSError, ValueError):
+        es_fichero = False
+    if es_fichero:
+        if escrito:
+            return
+        libre = LOG_MAX_BYTES - info.st_size
+        # Se guarda sitio para el aviso, que sale una vez y solo si cabe: el corte no es mudo.
+        if _tope_avisado or _bytes(line) + _bytes(_AVISO_TOPE) > libre:
+            if not _tope_avisado and _bytes(_AVISO_TOPE) <= libre:
+                print(_AVISO_TOPE, flush=True)
+            _tope_avisado = True
+            return
+    print(line, flush=True)
+
+
 def log(msg):
+    """Escribe en bot.log (rotado) y en consola.
+
+    Si stdout es un fichero no se repite allí: launchd no lo rota y llegó a 2,8 GB
+    (23/12/2026). Solo se usa como respaldo, con tope, si bot.log no se puede escribir.
+    """
     line = f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {_redact(msg)}"
-    print(line)
+    if _bytes(line) > LOG_MAX_BYTES:  # una sola línea no puede ocupar más que el log entero
+        line = line.encode("utf-8", "replace")[:LOG_MAX_BYTES - 1].decode("utf-8", "ignore")
+    escrito = False
+    # Ni bot.log ni stdout pueden tumbar el bot (disco lleno): esto se llama desde el `except` del bucle.
     try:
         os.makedirs(DIST_DIR, exist_ok=True)
-        _rotar_log()
-        with open(LOG_FILE, "a", encoding="utf-8") as f:
+        _rotar_log(entrante=_bytes(line))
+        if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) + _bytes(line) > LOG_MAX_BYTES:
+            raise OSError("bot.log lleno y no se puede rotar")  # cuenta como fallo: va al respaldo
+        with open(LOG_FILE, "a", encoding="utf-8", errors="replace") as f:
             f.write(line + "\n")
+        escrito = True
     except Exception:
+        pass
+    try:
+        _a_stdout(line, escrito)
+    except (OSError, ValueError):
         pass
 
 # ─── Config ────────────────────────────────────────────────────────────────────
@@ -1154,6 +1202,14 @@ def interpret_nl(text):
 
 # ─── Main Loop ─────────────────────────────────────────────────────────────────
 
+ESPERA_MAX_SEGUNDOS = 60
+
+
+def espera_tras_fallos(fallos):
+    """Segundos de espera tras N fallos seguidos: 1, 2, 4… hasta ESPERA_MAX_SEGUNDOS."""
+    return min(2 ** min(fallos - 1, 10), ESPERA_MAX_SEGUNDOS)
+
+
 def main():
     log("M365 Telegram Bot starting...")
     load_state()
@@ -1164,6 +1220,7 @@ def main():
     offset = 0
     _last_heartbeat = 0.0
     _last_auto_classify = 0.0
+    fallos = 0  # fallos seguidos del bucle: sin red, getUpdates falla al instante
     stats["start_time"] = datetime.now().isoformat()
     if AUTO_CLASSIFY_SECONDS > 0:
         modo = "mueve sin confirmar" if AUTO_CLASSIFY_APPLY else "propone con botón Aplicar"
@@ -1207,6 +1264,8 @@ def main():
             url = f"{TELEGRAM_API_URL}/getUpdates?offset={offset}&timeout=30"
             res = make_request(url, timeout=40)
             if not res or not res.get("ok"):
+                fallos += 1
+                time.sleep(espera_tras_fallos(fallos))
                 continue
 
             for update in res.get("result", []):
@@ -1239,9 +1298,13 @@ def main():
                 text = (message.get("text") or "").strip()
                 handle_message(chat_id, text)
 
+            fallos = 0
+
         except Exception as e:
             log(f"Loop error: {e}")
-            time.sleep(5)
+            fallos += 1
+            time.sleep(espera_tras_fallos(fallos))
+            continue
 
         time.sleep(1)
 

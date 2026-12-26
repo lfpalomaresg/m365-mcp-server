@@ -215,7 +215,7 @@ npm run build      # Recompilar TypeScript
 ### Monitorizar
 - **MCP Server**: logs vía stderr del proceso MCP
 - **Bot Telegram**: `dist/bot.log` (sanitizado, sin tokens ni cuerpos de email)
-- **LaunchAgent**: `~/Library/Logs/m365-telegram-bot.*.log`
+- **LaunchAgent**: `~/Library/Logs/m365-telegram-bot.*.log` (solo errores de arranque; el día a día está en `dist/bot.log`)
 
 ### Tokens
 - El access token se renueva automáticamente vía refresh token
