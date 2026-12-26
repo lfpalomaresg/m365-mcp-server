@@ -107,3 +107,16 @@
 ### Decidido
 - Por defecto no cambia nada (scopes completos, sin read-only): no invalidar sesiones ya
   concedidas. Las políticas son opt-in y se documentan como tales.
+
+## 2026-12-23 — Bot sin red: espera creciente y log acotado
+
+### Hecho
+- Causa del log de 2,8 GB: el `continue` tras un `getUpdates` fallido saltaba la pausa del bucle, y
+  `log()` repetía cada línea en stdout, que launchd guarda en un fichero sin rotación.
+- Espera de 1 a 60 s entre fallos seguidos; stdout ya no repite el log si es un fichero.
+- `test/test_sin_red.py`, visto en rojo antes del arreglo.
+- 26/12: el tope pasa a ser estricto (Codex: la última línea podía pasarlo); se cuenta la línea antes de
+  escribirla, y un disco lleno no tumba el bot.
+
+### Pendiente
+- Desplegar (reiniciar el LaunchAgent).

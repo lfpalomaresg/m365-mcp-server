@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es/1.1.0/) · versionado semántico.
 
+## [Sin publicar]
+
+### Arreglado
+- Bot sin red: `getUpdates` fallaba al instante y el bucle lo repetía sin pausa (17 millones de líneas
+  de log). Ahora espera 1, 2, 4… hasta 60 s entre fallos seguidos y vuelve a empezar al recuperar la red.
+- Si stdout es un fichero (LaunchAgent), el log no se repite allí: solo queda `dist/bot.log`, que rota a
+  5 MB con una copia. Stdout queda de respaldo, con el mismo tope, si `bot.log` no se puede escribir.
+- El tope de 5 MB es estricto en los dos ficheros: la última línea y el aviso de corte también cuentan.
+
 ## [1.1.0] — 2026-10-21
 
 ### Seguridad
