@@ -46,7 +46,7 @@ def _rotar_log(si_supera=None, entrante=0):
     """
     limite = LOG_MAX_BYTES if si_supera is None else si_supera
     try:
-        if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) + entrante > limite:
+        if os.path.isfile(LOG_FILE) and os.path.getsize(LOG_FILE) + entrante > limite:
             os.replace(LOG_FILE, LOG_FILE + ".1")
     except OSError:
         pass

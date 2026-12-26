@@ -119,6 +119,16 @@ class LogDeConsolaTest(unittest.TestCase):
                     self._log_en(salida, d)
             self.assertLessEqual(os.path.getsize(ruta), 300)
 
+    def test_no_rota_una_carpeta(self):
+        # En Linux una carpeta ocupa 4096 bytes: con un tope menor se renombraba como si fuera el log
+        with tempfile.TemporaryDirectory() as d:
+            ruta = os.path.join(d, "bot.log")
+            os.mkdir(ruta)
+            with mock.patch.object(bot, "LOG_FILE", ruta):
+                bot._rotar_log(si_supera=1)
+            self.assertTrue(os.path.isdir(ruta))
+            self.assertFalse(os.path.exists(ruta + ".1"))
+
     def test_reiniciar_con_el_respaldo_lleno_no_lo_hace_crecer(self):
         # KeepAlive relanza el bot: cada arranque estrena _tope_avisado
         with tempfile.TemporaryDirectory() as d, mock.patch.object(bot, "LOG_MAX_BYTES", 300):
